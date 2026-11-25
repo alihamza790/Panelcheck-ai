@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101311">
+    <title>PanelCheck — Car Damage AI</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="/static/app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="PanelCheck home">
+        <span class="brand-mark" aria-hidden="true">P</span>
+        <span>panelcheck<span class="brand-dot">.</span></span>
+      </a>
+      <div class="model-status" id="model-status" role="status">
+        <span class="status-light"></span>
+        <span id="status-label">Connecting to model</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <p class="eyebrow"><span></span> AI-POWERED VEHICLE INSPECTION</p>
+        <h1>Damage, <span>made visible.</span></h1>
+        <p class="intro-copy">
+          Upload a vehicle photo to identify and highlight visible damage with
+          your trained YOLO model.
+        </p>
+      </section>
+
+      <section class="workspace" aria-label="Image inspection">
+        <div class="panel upload-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="step-label">01 / INPUT</p>
+              <h2>Choose an image</h2>
+            </div>
+            <span class="file-note">JPG, PNG, WEBP · MAX 10 MB</span>
+          </div>
+
+          <label class="dropzone" id="dropzone" for="image-file">
+            <input id="image-file" type="file" accept="image/*">
+            <span class="upload-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4" />
+              </svg>
+            </span>
+            <strong>Drop your image here</strong>
+            <span class="dropzone-hint">or <span>browse files</span></span>
+          </label>
+
+          <div class="preview-wrap" id="preview-wrap" hidden>
+            <img id="source-preview" alt="Selected vehicle">
+            <div class="preview-caption">
+              <span id="file-name"></span>
+              <button class="text-button" id="remove-image" type="button">Remove</button>
+            </div>
+          </div>
+
+          <button class="analyze-button" id="analyze-button" type="button" disabled>
+            <span>Analyze image</span>
+            <span aria-hidden="true">↗</span>
+          </button>
+          <p class="error-message" id="error-message" role="alert" hidden></p>
+        </div>
+
+        <div class="panel results-panel" aria-live="polite">
+          <div class="panel-heading">
+            <div>
+              <p class="step-label">02 / RESULTS</p>
+              <h2>Inspection</h2>
+            </div>
+            <span class="result-count" id="result-count">WAITING</span>
+          </div>
+          <div class="result-empty" id="result-empty">
+            <div class="empty-art" aria-hidden="true">
+              <span class="corner corner-tl"></span>
+              <span class="corner corner-tr"></span>
+              <span class="corner corner-bl"></span>
+              <span class="corner corner-br"></span>
+              <span class="empty-car">◇</span>
+            </div>
+            <strong>Your inspection will appear here</strong>
+            <p>Upload an image and run the analysis to see detected damage.</p>
+          </div>
+          <div class="result-content" id="result-content" hidden>
+            <div class="result-image-wrap">
+              <img id="result-image" alt="Vehicle image with YOLO detections">
+            </div>
+            <div class="detection-summary">
+              <div>
+                <span class="summary-label">DETECTIONS</span>
+                <strong id="detection-total">0</strong>
+              </div>
+              <div>
+                <span class="summary-label">IMAGE SIZE</span>
+                <strong id="image-size">—</strong>
+              </div>
+            </div>
+            <div class="detection-list" id="detection-list"></div>
+          </div>
+        </div>
+      </section>
+      <footer>Powered by your trained YOLOv8 model <span>·</span> Images are processed locally</footer>
+    </main>
+  </body>
+</html>

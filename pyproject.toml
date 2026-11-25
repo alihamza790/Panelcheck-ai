@@ -1,0 +1,23 @@
+[project]
+name = "project"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "mysaas2024", email = "mysaas2024@gmail.com" }
+]
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115",
+    "pillow>=11.0",
+    "python-multipart>=0.0.20",
+    "ultralytics>=8.3",
+    "uvicorn[standard]>=0.34",
+]
+
+[project.scripts]
+project = "project:main"
+
+[build-system]
+requires = ["uv_build>=0.12.1,<0.13.0"]
+build-backend = "uv_build"
