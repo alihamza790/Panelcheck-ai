@@ -1,86 +1,112 @@
-# PanelCheck — AI Car Damage Detector
+# PanelCheck AI
 
-PanelCheck is a self-hosted web application for inspecting vehicle photos with a trained YOLOv8 instance-segmentation model. Select or drop an image into the browser UI, submit it to the FastAPI service, and review the model's detections, confidence scores, and annotated image.
+**Self-hosted vehicle damage inspection powered by computer vision.**
 
-> **Model note:** The included checkpoint is `my_yolov8_model.pt`. The training notebook describes a YOLOv8 small segmentation model (`yolov8s-seg.pt`) fine-tuned for 50 epochs at 640 px. Actual class names and detection quality depend on the dataset used to produce the checkpoint.
+PanelCheck lets users submit vehicle photos, run asynchronous YOLOv8 segmentation, and review annotated results. The application includes account authentication, a FastAPI service, SQLite persistence, and Redis-backed Celery workers.
 
-## Technology
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Celery](https://img.shields.io/badge/Jobs-Celery-37814A?logo=celery&logoColor=white)](https://docs.celeryq.dev/)
+[![Redis](https://img.shields.io/badge/Queue-Redis-DC382D?logo=redis&logoColor=white)](https://redis.io/)
+[![SQLite](https://img.shields.io/badge/Database-SQLite-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+[![YOLOv8](https://img.shields.io/badge/Vision-YOLOv8-111F68)](https://www.ultralytics.com/)
 
-<p>
-  <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white"></a>
-  <a href="https://fastapi.tiangolo.com/"><img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white"></a>
-  <a href="https://www.ultralytics.com/"><img alt="Ultralytics YOLO" src="https://img.shields.io/badge/Ultralytics-YOLOv8-111F68?logo=ultralytics&logoColor=white"></a>
-  <a href="https://pillow.readthedocs.io/"><img alt="Pillow" src="https://img.shields.io/badge/Pillow-Image%20processing-4B6C4B"></a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript"><img alt="JavaScript" src="https://img.shields.io/badge/JavaScript-Frontend-F7DF1E?logo=javascript&logoColor=111"></a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/HTML"><img alt="HTML5" src="https://img.shields.io/badge/HTML5-UI-E34F26?logo=html5&logoColor=white"></a>
-  <a href="https://developer.mozilla.org/en-US/docs/Web/CSS"><img alt="CSS3" src="https://img.shields.io/badge/CSS3-Styles-1572B6?logo=css3&logoColor=white"></a>
-</p>
+> **Model:** The default checkpoint is `my_yolov8_model.pt`. Detection labels and quality depend on the checkpoint and its training data. Model predictions are an inspection aid, not a substitute for professional vehicle assessment.
 
 ## Contents
 
-- [How it works](#how-it-works)
+- [Product overview](#product-overview)
 - [Architecture](#architecture)
-- [Features](#features)
-- [Requirements](#requirements)
-- [Run locally](#run-locally)
+- [Technology](#technology)
+- [Getting started](#getting-started)
 - [Configuration](#configuration)
-- [HTTP API](#http-api)
-- [Train or replace the model](#train-or-replace-the-model)
+- [API reference](#api-reference)
+- [Security and data handling](#security-and-data-handling)
+- [Testing](#testing)
+- [Model training](#model-training)
 - [Project structure](#project-structure)
-- [Limits and troubleshooting](#limits-and-troubleshooting)
+- [Deployment considerations](#deployment-considerations)
 
-## How it works
+## Product overview
 
-1. On startup, the FastAPI application resolves the model checkpoint path and loads the YOLO model once. The service fails to start if the checkpoint is missing.
-2. The browser checks `GET /api/health` and displays whether the model is ready.
-3. A user selects or drops an image. The browser previews it locally, then sends it as multipart form data to `POST /api/predict`.
-4. The API validates the upload, converts it to RGB, and runs inference in a worker thread. A lock serializes access to the shared model instance.
-5. The response includes image dimensions, per-detection class and confidence, bounding-box coordinates, and a JPEG preview with the model's annotations encoded as a data URL.
+PanelCheck provides:
 
-The app does not include user accounts, a database, or an image archive. Uploaded images are sent to the server running this application for inference; deploy it only where you are comfortable processing those images.
+- Account signup, login, refresh, and logout.
+- Short-lived JWT access tokens and refresh tokens in `HttpOnly` cookies.
+- Per-account analysis records and history.
+- Image upload validation (10 MB and 25 megapixel limits).
+- Asynchronous YOLO image analysis through Celery and Redis.
+- Detection labels, confidence scores, bounding boxes, and an annotated image.
+- OpenAPI documentation at `/docs` and `/redoc`.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    U[User] -->|Choose or drop image| B[Browser UI<br/>HTML · CSS · JavaScript]
-    B -->|GET /api/health| A[FastAPI application]
-    B -->|POST /api/predict<br/>multipart image| A
-    A --> V[Validate size, dimensions,<br/>and image format]
-    V -->|RGB image| I[YOLOv8 segmentation model<br/>my_yolov8_model.pt]
-    I -->|Boxes, classes, masks| P[Build detections<br/>and annotated JPEG]
-    P -->|JSON + base64 data URL| B
-    B --> R[Inspection results<br/>image, classes, confidence]
-    N[Model.ipynb<br/>dataset prep and training] -. produces checkpoint .-> I
+    subgraph Browser["Client"]
+        User["User"]
+        UI["PanelCheck web UI<br/>HTML · CSS · JavaScript"]
+        User --> UI
+    end
+
+    subgraph Service["Application services"]
+        API["FastAPI<br/>Auth · Uploads · Job API"]
+        Auth["JWT cookies<br/>PBKDF2 password hashes"]
+        Worker["Celery worker<br/>YOLO inference"]
+        Model["YOLOv8 checkpoint"]
+        API --- Auth
+        Worker --> Model
+    end
+
+    subgraph Storage["Data and messaging"]
+        DB[("SQLite<br/>Users · Analyses · Results")]
+        Redis[("Redis<br/>Celery broker")]
+        Uploads[("Temporary upload directory<br/>Shared by API and worker")]
+    end
+
+    UI -->|"Sign in · Sign up · API requests"| API
+    API -->|"Read/write account and job data"| DB
+    API -->|"Stage validated image"| Uploads
+    API -->|"Enqueue job reference"| Redis
+    Redis -->|"Deliver task"| Worker
+    Worker -->|"Read and remove upload"| Uploads
+    Worker -->|"Persist result and status"| DB
+    UI -->|"Poll job status"| API
+    API -->|"Job state and detections"| UI
 ```
 
-### Main components
+### Analysis lifecycle
 
-| Component | Responsibility |
+1. A user signs in; the API issues access and refresh cookies.
+2. The browser uploads an image to the authenticated prediction endpoint.
+3. The API validates the image, stores a temporary upload, records the job in SQLite, and queues its identifier through Redis.
+4. A Celery worker loads the model, runs inference, writes the result and final status to SQLite, then removes the temporary upload.
+5. The browser polls the job endpoint and renders the detections when the job completes.
+
+The API and worker must use the same database and upload paths. Redis carries task messages; image bytes and prediction results are stored outside the queue.
+
+## Technology
+
+| Layer | Components |
 | --- | --- |
-| `src/project/main.py` | Loads the checkpoint at application startup, serves the UI, validates images, runs inference, and defines the health and prediction APIs. |
-| `src/project/static/` | Static browser interface for image selection, preview, API requests, status, and results. |
-| `my_yolov8_model.pt` | Trained model checkpoint loaded by the service by default. |
-| `Model.ipynb` | Google Colab-oriented notebook for dataset preparation, YOLO training, evaluation, prediction examples, and checkpoint export. |
+| Web client | HTML, CSS, JavaScript |
+| API | Python 3.10+, FastAPI, Uvicorn |
+| Authentication | HS256 JWTs, `HttpOnly` cookies, PBKDF2 password hashing |
+| Database | SQLite |
+| Background processing | Celery, Redis |
+| Computer vision | Ultralytics YOLOv8, Pillow |
 
-## Features
+## Getting started
 
-- Drag-and-drop or file-picker image input with a client-side preview.
-- Model readiness indicator and human-readable API errors.
-- Detection count, class names, confidence percentages, and annotated image output.
-- JSON API with an interactive OpenAPI page.
-- Server-side upload limits: 10 MB per image and 25 megapixels.
-- Configurable model checkpoint path.
-
-## Requirements
+### Prerequisites
 
 - Python 3.10 or newer.
-- The model checkpoint `my_yolov8_model.pt`, or a compatible checkpoint supplied using `YOLO_MODEL_PATH`.
-- Dependencies declared in [`pyproject.toml`](pyproject.toml): FastAPI, Pillow, `python-multipart`, Ultralytics, and Uvicorn.
+- Redis running locally or at a reachable URL.
+- The model checkpoint `my_yolov8_model.pt`, or a compatible checkpoint configured with `YOLO_MODEL_PATH`.
 
-## Run locally
+### Install Python dependencies
 
-From the repository root, create and activate a virtual environment if you do not already have one, then install the project:
+From the repository root:
 
 ```powershell
 py -3.10 -m venv .venv
@@ -89,113 +115,162 @@ python -m pip install --upgrade pip
 python -m pip install -e .
 ```
 
-Start the development server:
+### Start Redis
+
+For a local Docker-based Redis instance:
 
 ```powershell
+docker run --name panelcheck-redis -p 6379:6379 -d redis:7-alpine
+```
+
+If Redis is already installed, start it using the method appropriate for your system.
+
+### Start the API
+
+In the first terminal, from the repository root:
+
+```powershell
+$env:JWT_SECRET = (python -c "import secrets; print(secrets.token_urlsafe(48))")
+$env:REDIS_URL = "redis://localhost:6379/0"
+$env:COOKIE_SECURE = "false"
 python -m uvicorn project.main:app --reload
 ```
 
-Open the application at [http://127.0.0.1:8000](http://127.0.0.1:8000).
+Keep the generated `JWT_SECRET` private and stable. The API requires a secret of at least 32 characters.
 
-Useful endpoints:
+### Start the Celery worker
 
-- Interactive API documentation: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-- Alternative API documentation: [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
-- Model health: [http://127.0.0.1:8000/api/health](http://127.0.0.1:8000/api/health)
+In a second terminal, activate the same virtual environment and use the same Redis, database, upload, and model configuration as the API:
 
-The application loads the checkpoint at startup. Keep the server process running while using the browser UI.
+```powershell
+.\.venv\Scripts\Activate.ps1
+$env:REDIS_URL = "redis://localhost:6379/0"
+celery -A project.celery_app:celery_app worker --loglevel=INFO --pool=solo
+```
+
+`--pool=solo` is suitable for local development on Windows. The worker does not need `JWT_SECRET`.
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000), create an account, and submit an image. The API health endpoint reports whether Redis and a Celery worker respond:
+
+- [OpenAPI / Swagger UI](http://127.0.0.1:8000/docs)
+- [Alternative API documentation](http://127.0.0.1:8000/redoc)
+- [Service health](http://127.0.0.1:8000/api/health)
 
 ## Configuration
 
-| Setting | Default | Description |
+| Variable | Default | Description |
 | --- | --- | --- |
-| `YOLO_MODEL_PATH` | `<project-root>/my_yolov8_model.pt` | Path to the model checkpoint. The value can be an absolute path or a path relative to the process working directory. |
+| `JWT_SECRET` | Required by API | Secret used to sign access and refresh JWTs; minimum 32 characters. Generate with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. |
+| `REDIS_URL` | `redis://localhost:6379/0` | Redis Celery broker and result-backend URL. |
+| `DATABASE_PATH` | `<repository>/panelcheck.sqlite3` | SQLite database location. |
+| `UPLOAD_DIR` | `<repository>/uploads` | Temporary image directory shared by the API and worker. |
+| `YOLO_MODEL_PATH` | `<repository>/my_yolov8_model.pt` | Model checkpoint used by the worker. |
+| `COOKIE_SECURE` | `false` | Set to `true` when the application is served over HTTPS. |
+| `HOST` | `127.0.0.1` | Bind address when starting with the `project` command. |
+| `PORT` | `8000` | Bind port when starting with the `project` command. |
 
-PowerShell example:
+Set environment variables in the API and worker terminals as appropriate. `REDIS_URL`, `DATABASE_PATH`, `UPLOAD_DIR`, and `YOLO_MODEL_PATH` must agree between both processes. Only the API needs `JWT_SECRET` and `COOKIE_SECURE`.
+
+## API reference
+
+All authenticated endpoints use the cookies set by signup or login.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/auth/signup` | Create an account and sign in. |
+| `POST` | `/api/auth/login` | Sign in with email and password. |
+| `POST` | `/api/auth/refresh` | Renew access and refresh cookies. |
+| `POST` | `/api/auth/logout` | Invalidate the account's tokens and clear cookies. |
+| `GET` | `/api/auth/me` | Return the current account. |
+| `GET` | `/api/health` | Check Redis, Celery worker, and model configuration. |
+| `POST` | `/api/predict` | Validate and enqueue an image analysis. |
+| `GET` | `/api/jobs/{job_id}` | Get an owned job's status and, when complete, its result. |
+| `GET` | `/api/history` | List the current account's recent analyses. |
+
+### Create an account and submit an image
+
+The following PowerShell example uses a cookie jar to retain the session:
 
 ```powershell
-$env:YOLO_MODEL_PATH = "C:\models\car-damage.pt"
-python -m uvicorn project.main:app --reload
-```
+curl.exe -c cookies.txt -H "Content-Type: application/json" `
+  -d '{"name":"Test User","email":"test@example.com","password":"correct horse battery"}' `
+  http://127.0.0.1:8000/api/auth/signup
 
-## HTTP API
-
-### `GET /api/health`
-
-Returns model readiness, the loaded checkpoint filename, and the model's class labels.
-
-Example:
-
-```json
-{
-  "status": "ready",
-  "model": "my_yolov8_model.pt",
-  "classes": ["example-class"]
-}
-```
-
-The class list is read from the checkpoint; the example label above is illustrative.
-
-### `POST /api/predict`
-
-Submit an image using `multipart/form-data` with a required `file` field. An optional `confidence` query parameter sets the minimum detection confidence, from `0` to `1`; it defaults to `0.0`.
-
-```powershell
-curl.exe -X POST "http://127.0.0.1:8000/api/predict?confidence=0.25" `
+curl.exe -b cookies.txt -X POST `
+  "http://127.0.0.1:8000/api/predict?confidence=0.25" `
   -F "file=@C:\images\vehicle.jpg"
 ```
 
-Successful responses contain:
+The prediction endpoint returns `202 Accepted`:
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `image_width`, `image_height` | integer | Dimensions of the processed image, in pixels. |
-| `detection_count` | integer | Number of returned detections. |
-| `detections` | array | Each item includes `class_id`, `class_name`, `confidence`, and `bounding_box`. |
-| `annotated_image` | string | Base64-encoded JPEG data URL with model annotations. |
+```json
+{
+  "job_id": "f5bb7ae0-06cd-4500-8c03-1d3c5230af2f",
+  "status": "queued"
+}
+```
 
-Each `bounding_box` is `[x1, y1, x2, y2]` in pixel coordinates. The annotated image is encoded as `data:image/jpeg;base64,...`.
+Poll `GET /api/jobs/{job_id}` using the same cookie jar. A completed job includes:
 
-Typical errors include `400` for invalid image data, `413` when the file exceeds 10 MB or the image exceeds 25 megapixels, and `422` for invalid request parameters.
+| Field | Description |
+| --- | --- |
+| `image_width`, `image_height` | Processed image dimensions in pixels. |
+| `detection_count` | Number of detected objects. |
+| `detections` | Class ID, class name, confidence, and `[x1, y1, x2, y2]` bounding box for each detection. |
+| `annotated_image` | JPEG data URL containing the annotated image. |
 
-## Train or replace the model
+`GET /api/history?limit=25` returns the signed-in user's recent analyses. The limit must be between 1 and 100. A user cannot read another user's jobs or history.
 
-[`Model.ipynb`](Model.ipynb) is a separate, Google Colab-oriented workflow. The notebook:
+## Security and data handling
 
-1. Installs Ultralytics and `gdown`, and reports whether a CUDA GPU is available.
-2. Downloads a dataset archive from Google Drive and extracts it.
-3. Locates a YOLO `data.yaml` configuration and repairs dataset paths.
-4. Fine-tunes `yolov8s-seg.pt` for 50 epochs using 640-pixel images and batch size 16.
-5. Displays training outputs, evaluates box and mask mAP, and runs sample predictions.
-6. Copies the resulting `best.pt` to `my_yolov8_model.pt` and optionally exports ONNX or copies the checkpoint to Google Drive.
+- Passwords are stored as salted PBKDF2 hashes; plaintext passwords are not stored.
+- Access and refresh JWTs are signed with HS256 and delivered in `HttpOnly`, `SameSite=Strict` cookies. Access tokens expire after 15 minutes; refresh tokens expire after 7 days.
+- Set `COOKIE_SECURE=true` in HTTPS deployments. Never commit or log `JWT_SECRET`.
+- Logout increments the account token version, invalidating that account's existing tokens.
+- Prediction and history endpoints require authentication and scope records to the current account.
+- Uploaded images are size- and dimension-checked. Temporary files are removed by the worker after processing; analysis metadata and result JSON remain in SQLite.
 
-The notebook expects a compatible YOLO-format segmentation dataset. Dataset availability, labels, and training results are not bundled or guaranteed by the inference app. Once a compatible checkpoint is available, place it in the project root or point `YOLO_MODEL_PATH` to it.
+## Testing
+
+The standard-library tests cover password hashing, JWT verification, and SQLite initialization:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m unittest discover -s tests -v
+```
+
+## Model training
+
+[`Model.ipynb`](Model.ipynb) contains the separate Google Colab-oriented training workflow. It prepares a YOLO-format dataset, trains a YOLOv8 segmentation model, evaluates it, and can export a checkpoint. Place the resulting model in the repository root or set `YOLO_MODEL_PATH`.
+
+The notebook expects a compatible dataset; training data and results are not bundled or guaranteed. Detection quality depends on the checkpoint, dataset, and confidence threshold.
 
 ## Project structure
 
 ```text
 .
-├── Model.ipynb                  # Colab training and evaluation workflow
-├── my_yolov8_model.pt            # Default trained model checkpoint
-├── pyproject.toml                # Package metadata and Python dependencies
+├── Model.ipynb
+├── my_yolov8_model.pt
+├── pyproject.toml
 ├── README.md
-└── src/
-    └── project/
-        ├── __init__.py
-        ├── main.py               # FastAPI app and inference endpoints
-        └── static/
-            ├── app.js            # Browser behavior and API integration
-            ├── index.html        # Upload and results interface
-            └── styles.css        # Responsive visual styling
+├── tests/
+│   ├── test_database.py
+│   └── test_security.py
+└── src/project/
+    ├── __init__.py
+    ├── main.py
+    ├── database.py
+    ├── security.py
+    ├── celery_app.py
+    ├── worker.py
+    └── static/
+        ├── app.js
+        ├── index.html
+        └── styles.css
 ```
 
-## Limits and troubleshooting
+## Deployment considerations
 
-- **Model not found at startup:** Ensure the checkpoint exists at the project root, or set `YOLO_MODEL_PATH` to the correct file before starting Uvicorn.
-- **Model unavailable in the UI:** Check that the server started successfully and that `/api/health` responds. The model must load before the application can serve requests.
-- **Upload rejected:** The API accepts image files up to 10 MB and 25 megapixels. The browser also checks the 10 MB limit before submission.
-- **No detections:** A valid image can return an empty `detections` array. Results depend on the checkpoint, its training data, and the selected confidence threshold.
-- **Slow first run:** Model initialization and the first prediction can take time, particularly when weights need to be loaded into memory.
-- **GPU use:** Ultralytics selects an available execution device according to its runtime environment. The notebook reports CUDA availability for training; GPU availability is not required by the API interface.
+The default SQLite database and upload directory are intended for a single-host deployment. Run the API and worker with access to the same database file and upload directory; do not place a SQLite database on an unsupported network filesystem. For multi-host or higher-throughput deployments, plan a migration to a server database and shared object storage, then configure durable backups, Redis authentication/TLS, HTTPS, and managed secrets.
 
-This project is intended as an image-inspection aid. Model predictions are not a substitute for a professional vehicle inspection or repair assessment.
+Check the model and dataset licenses and validate detection quality for your intended use before deployment.

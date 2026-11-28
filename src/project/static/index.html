@@ -18,6 +18,9 @@
         <span class="status-light"></span>
         <span id="status-label">Connecting to model</span>
       </div>
+      <button class="text-button logout-button" id="logout-button" type="button" hidden>
+        Sign out
+      </button>
     </header>
 
     <main>
@@ -30,7 +33,32 @@
         </p>
       </section>
 
-      <section class="workspace" aria-label="Image inspection">
+      <section class="auth-panel" id="auth-panel" aria-labelledby="auth-title">
+        <p class="step-label">YOUR PANELCHECK ACCOUNT</p>
+        <h2 id="auth-title">Sign in to inspect a vehicle</h2>
+        <div class="auth-tabs" role="group" aria-label="Account action">
+          <button class="auth-tab active" type="button" data-auth-mode="login">Sign in</button>
+          <button class="auth-tab" type="button" data-auth-mode="signup">Create account</button>
+        </div>
+        <form id="auth-form">
+          <label class="auth-field" id="name-field" hidden>
+            <span>Name</span>
+            <input id="auth-name" name="name" type="text" maxlength="80" autocomplete="name">
+          </label>
+          <label class="auth-field">
+            <span>Email</span>
+            <input name="email" type="email" maxlength="254" required autocomplete="email">
+          </label>
+          <label class="auth-field">
+            <span>Password</span>
+            <input name="password" type="password" minlength="8" maxlength="128" required autocomplete="current-password">
+          </label>
+          <button class="analyze-button auth-submit" id="auth-submit" type="submit">Sign in</button>
+          <p class="error-message" id="auth-error" role="alert" hidden></p>
+        </form>
+      </section>
+
+      <section class="workspace" id="workspace" aria-label="Image inspection" hidden>
         <div class="panel upload-panel">
           <div class="panel-heading">
             <div>
@@ -103,7 +131,7 @@
           </div>
         </div>
       </section>
-      <footer>Powered by your trained YOLOv8 model <span>·</span> Images are processed locally</footer>
+      <footer>Powered by your trained YOLOv8 model <span>·</span> Images are processed by your private server</footer>
     </main>
   </body>
 </html>

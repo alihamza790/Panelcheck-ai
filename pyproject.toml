@@ -1,7 +1,7 @@
 [project]
 name = "project"
 version = "0.1.0"
-description = "Add your description here"
+description = "Self-hosted AI car damage inspection with accounts and background jobs"
 readme = "README.md"
 authors = [
     { name = "mysaas2024", email = "mysaas2024@gmail.com" }
@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.10"
 dependencies = [
     "fastapi>=0.115",
+    "celery[redis]>=5.4",
     "pillow>=11.0",
     "python-multipart>=0.0.20",
     "ultralytics>=8.3",
